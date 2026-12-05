@@ -1,7 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getInstagram } from "@/lib/instagram";
 import { fullEpisodes, getChannel } from "@/lib/youtube";
-import { RSS_FEED, fullEpisodes as fullFrom, isShort, loadEpisodes, parseFeed } from "@/lib/youtube-load";
+import { RSS_FEED, cleanTitle, fullEpisodes as fullFrom, isShort, loadEpisodes, parseFeed } from "@/lib/youtube-load";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
 
   let updated: "youtube" | "instagram" | "none" = "none";
   let instagram: { ok: boolean; posts: number } | null = null;
-  if (newest && newest.id !== cached?.id) {
+  if (newest && (newest.id !== cached?.id || cleanTitle(newest.title) !== (cached?.title ?? ""))) {
     revalidateTag("youtube-channel", "max");
     updated = "youtube";
   } else {

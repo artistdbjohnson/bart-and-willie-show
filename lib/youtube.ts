@@ -26,7 +26,6 @@ export type { ChannelVideo, LoadResult, SourceName } from "@/lib/youtube-load";
 
 export type ShortBeat = { id: string };
 
-const SUCCESS_MS = 15 * 60 * 1000;
 const FAILURE_MS = 60 * 1000;
 
 type Memory = { result: LoadResult; at: number };
@@ -39,8 +38,8 @@ const readLive = unstable_cache(
     if (result.degraded) throw new Error(result.error || "youtube live sources failed");
     return result;
   },
-  ["youtube-channel-v2"],
-  { revalidate: 900, tags: ["youtube-channel"] },
+  ["youtube-channel-v3"],
+  { revalidate: 60, tags: ["youtube-channel"] },
 );
 
 function withFlag(result: LoadResult, degraded: boolean, error?: string): LoadResult & { ok: true } {
@@ -48,15 +47,13 @@ function withFlag(result: LoadResult, degraded: boolean, error?: string): LoadRe
 }
 
 /**
- * Newest uploads, then the committed snapshot.
- * A good result is reused for about 15 minutes. A failed round is not pinned
- * longer than about 60 seconds, and visitors still receive the last good list.
+ * Newest uploads, then the committed snapshot as a fallback only.
+ * A good live result is cached for about a minute so a new or retitled
+ * episode shows up quickly. A failed round is not pinned longer than about
+ * 60 seconds, and visitors still receive the last good list.
  */
 export async function getChannel(): Promise<LoadResult & { ok: true }> {
   const now = Date.now();
-  if (lastGood && !lastGood.result.degraded && now - lastGood.at < SUCCESS_MS) {
-    return withFlag(lastGood.result, false);
-  }
   if (now < failUntil) {
     const stale = lastGood?.result ?? (await loadEpisodes({ force: "snapshot" }));
     const error = stale.error || "serving the last good episodes";
