@@ -759,7 +759,7 @@ async function loadEpisodesRaw(options: LoadOptions = {}): Promise<LoadResult> {
     if (page || rss) {
       const videos = overlayFeedMeta(page, rss, new Set(), true);
       if (videos.some((video) => isAiredEpisode(video, now))) {
-        return { videos, source: (rss ? "rss" : "channel-page") as const };
+        return { videos, source: rss ? ("rss" as const) : ("channel-page" as const) };
       }
     }
 
