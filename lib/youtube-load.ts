@@ -137,7 +137,8 @@ function byNewest(a: ChannelVideo, b: ChannelVideo) {
 }
 
 export function selectLatest(videos: ChannelVideo[], now = new Date()) {
-  const episodes = videos.filter((video) => isAiredEpisode(video, now)).sort(byNewest);
+  const shortIds = new Set(videos.filter((video) => isShort(video)).map((video) => video.id));
+  const episodes = videos.filter((video) => isAiredEpisode(video, now) && !shortIds.has(video.id)).sort(byNewest);
   const seen = new Set<string>();
   const full: ChannelVideo[] = [];
   for (const video of episodes) {
@@ -670,6 +671,37 @@ export function cleanTitle(title: string) {
   return title.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s{2,}/g, " ").trim();
 }
 
+/**
+ * Prefer the Atom feed's current title and published time when the same video
+ * also appears on the channel page. The videos tab can lag on retitles and only
+ * has relative dates ("3 days ago"), which throws off newest-first order.
+ */
+function overlayFeedMeta(
+  base: ChannelVideo[] | null,
+  feed: ChannelVideo[] | null,
+  shortIds: Set<string>,
+  allowFeedOnly: boolean,
+): ChannelVideo[] {
+  const byId = new Map<string, ChannelVideo>();
+  for (const video of base ?? []) byId.set(video.id, { ...video });
+  for (const video of feed ?? []) {
+    if (shortIds.has(video.id) || isShort(video)) continue;
+    const current = byId.get(video.id);
+    if (current) {
+      byId.set(video.id, {
+        ...current,
+        title: video.title || current.title,
+        published: publishedMs(video.published) != null ? video.published : current.published,
+        description: video.description || current.description,
+      });
+      continue;
+    }
+    if (!allowFeedOnly || !isAiredEpisode(video)) continue;
+    byId.set(video.id, { ...video, kind: "video" });
+  }
+  return [...byId.values()];
+}
+
 export async function loadEpisodes(options: LoadOptions = {}): Promise<LoadResult> {
   const result = await loadEpisodesRaw(options);
   return { ...result, videos: result.videos.map((video) => ({ ...video, title: cleanTitle(video.title) })) };
@@ -688,7 +720,7 @@ async function loadEpisodesRaw(options: LoadOptions = {}): Promise<LoadResult> {
 
   const readPage = (url: string) => readText(url, fetchImpl, timeoutMs, PAGE_HEADERS);
 
-  const loadFullEpisodes = async () => {
+  const tryChannelPages = async () => {
     for (const url of [CHANNEL_PAGE, CHANNEL_VIDEOS_URL]) {
       try {
         const videos = await withRetry(async () => {
@@ -696,32 +728,47 @@ async function loadEpisodesRaw(options: LoadOptions = {}): Promise<LoadResult> {
           if (!parsed || !parsed.some((video) => isAiredEpisode(video, now))) throw new Error("channel page unusable");
           return parsed;
         }, backoffMs);
-        return { videos, source: "channel-page" as const };
+        return videos;
       } catch (error) {
         const message = error instanceof Error ? error.message : "failed";
         failures.push(`channel-page ${message}`);
         if (!message.includes("unusable")) console.warn(`[youtube] channel page skipped. ${message}`);
       }
     }
+    return null;
+  };
 
-    const tryRss = async (url: string) => {
-      const xml = await readText(url, fetchImpl, timeoutMs, { Accept: "application/atom+xml, application/xml" });
-      const parsed = parseFeed(xml);
-      if (parsed === null) throw new Error("malformed feed");
-      if (!parsed.some((video) => isAiredEpisode(video, now))) throw new Error("no aired episodes");
-      return parsed;
-    };
-
+  const tryRss = async (url: string, label: "rss" | "uploads") => {
     try {
-      return { videos: await withRetry(() => tryRss(RSS_FEED), backoffMs), source: "rss" as const };
+      const videos = await withRetry(async () => {
+        const xml = await readText(url, fetchImpl, timeoutMs, { Accept: "application/atom+xml, application/xml" });
+        const parsed = parseFeed(xml);
+        if (parsed === null) throw new Error("malformed feed");
+        if (!parsed.some((video) => isAiredEpisode(video, now))) throw new Error("no aired episodes");
+        return parsed;
+      }, backoffMs);
+      return videos;
     } catch (error) {
-      failures.push(`rss ${error instanceof Error ? error.message : "failed"}`);
+      failures.push(`${label} ${error instanceof Error ? error.message : "failed"}`);
+      return null;
+    }
+  };
+
+  const loadFullEpisodes = async () => {
+    const [page, rss] = await Promise.all([tryChannelPages(), tryRss(RSS_FEED, "rss")]);
+    if (page || rss) {
+      const videos = overlayFeedMeta(page, rss, new Set(), true);
+      if (videos.some((video) => isAiredEpisode(video, now))) {
+        return { videos, source: rss ? ("rss" as const) : ("channel-page" as const) };
+      }
     }
 
-    try {
-      return { videos: await withRetry(() => tryRss(UPLOADS_FEED), backoffMs), source: "uploads" as const };
-    } catch (error) {
-      failures.push(`uploads ${error instanceof Error ? error.message : "failed"}`);
+    const uploads = await tryRss(UPLOADS_FEED, "uploads");
+    if (uploads) {
+      const videos = overlayFeedMeta(page, uploads, new Set(), true);
+      if (videos.some((video) => isAiredEpisode(video, now))) {
+        return { videos, source: "uploads" as const };
+      }
     }
 
     const apiKey = options.apiKey === undefined ? process.env.YOUTUBE_API_KEY || process.env.YOUTUBE_DATA_API_KEY || "" : options.apiKey || "";
@@ -776,10 +823,19 @@ async function loadEpisodesRaw(options: LoadOptions = {}): Promise<LoadResult> {
   };
 
   const [episodes, shorts] = await Promise.all([loadFullEpisodes(), loadShorts()]);
-  const degraded = !episodes;
+  const shortIds = new Set((shorts ?? []).map((video) => video.id));
+  const episodeList = episodes
+    ? overlayFeedMeta(
+        episodes.videos.filter((video) => !shortIds.has(video.id)),
+        null,
+        shortIds,
+        false,
+      )
+    : null;
+  const degraded = !episodeList;
   const error = degraded ? failures.join("; ") : undefined;
   return finish(
-    [...(episodes?.videos ?? snapshotEpisodes()), ...(shorts ?? snapshotShorts())],
+    [...(episodeList ?? snapshotEpisodes()), ...(shorts ?? snapshotShorts())],
     episodes?.source ?? "snapshot",
     shorts ? "shorts-page" : "snapshot",
     now,
@@ -789,7 +845,10 @@ async function loadEpisodesRaw(options: LoadOptions = {}): Promise<LoadResult> {
 }
 
 export function fullEpisodes(videos: ChannelVideo[]) {
-  return videos.filter((video) => video.kind === "video" && isAiredEpisode(video));
+  const shortIds = new Set(videos.filter((video) => isShort(video)).map((video) => video.id));
+  return videos
+    .filter((video) => video.kind === "video" && isAiredEpisode(video) && !shortIds.has(video.id))
+    .sort(byNewest);
 }
 
 export function shortsFrom(videos: ChannelVideo[]) {
