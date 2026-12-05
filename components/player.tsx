@@ -35,12 +35,56 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const audio = useRef<HTMLAudioElement>(null);
   const autoPlay = useRef(false);
 
-  useEffect(() => {
-    fetch("/api/episodes")
+  const latestAudio = useRef<string | null>(null);
+  const playingRef = useRef(false);
+  const userPicked = useRef(false);
+  playingRef.current = playing;
+
+  const loadLatest = useCallback(() => {
+    fetch("/api/now-playing", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: NowPlaying) => {
+        if (!data?.title) return;
+        setEpisode((current) => {
+          const onLatest = !current || current.audio === latestAudio.current;
+          if (!current || current.audio === data.audio) {
+            if (data.audio) latestAudio.current = data.audio;
+            if (data.duration) setDuration(data.duration);
+            return current && current.audio === data.audio ? { ...current, ...data } : data;
+          }
+          if (onLatest && !playingRef.current && !userPicked.current) {
+            if (data.audio) latestAudio.current = data.audio;
+            setPosition(0);
+            if (data.duration) setDuration(data.duration);
+            return data;
+          }
+          return current;
+        });
+      })
+      .catch(() => undefined);
+    fetch("/api/episodes", { cache: "no-store" })
       .then((r) => r.json())
       .then((list: NowPlaying[]) => Array.isArray(list) && setEpisodes(list))
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    loadLatest();
+    const id = window.setInterval(loadLatest, 5 * 60 * 1000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") loadLatest();
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) loadLatest();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [loadLatest]);
 
   const playEpisode = useCallback(
     (ep: NowPlaying) => {
@@ -53,6 +97,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return;
       }
       autoPlay.current = true;
+      userPicked.current = true;
       setPlaying(false);
       setPosition(0);
       setDuration(ep.duration ?? 0);
@@ -72,16 +117,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     el.play().catch(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [episode]);
-
-  useEffect(() => {
-    fetch("/api/now-playing")
-      .then((r) => r.json())
-      .then((data: NowPlaying) => {
-        setEpisode(data);
-        if (data.duration) setDuration(data.duration);
-      })
-      .catch(() => undefined);
-  }, []);
 
   const toggle = useCallback(() => {
     const el = audio.current;

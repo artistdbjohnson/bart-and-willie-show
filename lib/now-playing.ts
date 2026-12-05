@@ -19,47 +19,46 @@ function decode(value: string) {
     .trim();
 }
 
-/** Newest episode from the public iHeart/Omny RSS. The enclosure URL is kept intact (Podtrac prefix) so plays count. */
-export async function getNowPlaying(): Promise<NowPlaying> {
-  const result = { ...FALLBACK };
-  try {
-    const xml = await (await fetch(SHOW_RSS, { next: { revalidate: 900 }, signal: AbortSignal.timeout(10000) })).text();
-    const item = xml.split("<item>")[1] ?? "";
-    const title = item.match(/<title>([\s\S]*?)<\/title>/)?.[1];
+function parseFullEpisodes(xml: string): NowPlaying[] {
+  const out: NowPlaying[] = [];
+  for (const item of xml.split("<item>").slice(1)) {
+    const type = item.match(/<itunes:episodeType>([\s\S]*?)<\/itunes:episodeType>/)?.[1]?.trim();
+    if (type && type !== "full") continue;
     const audio = item.match(/<enclosure[^>]*url="([^"]+)"/)?.[1];
+    const title = item.match(/<title>([\s\S]*?)<\/title>/)?.[1];
+    if (!audio || !title) continue;
     const duration = item.match(/<itunes:duration>(\d+)<\/itunes:duration>/)?.[1];
-    if (title) result.title = cleanTitle(decode(title));
-    if (audio) result.audio = decode(audio);
-    if (duration) result.duration = Number(duration);
-  } catch {
-    /* keep fallback */
+    const pub = item.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1];
+    const d = pub ? new Date(decode(pub)) : null;
+    out.push({
+      title: cleanTitle(decode(title)),
+      audio: decode(audio),
+      duration: duration ? Number(duration) : null,
+      date: d && !Number.isNaN(d.getTime()) ? d.toISOString() : null,
+    });
   }
-  return result;
+  out.sort((a, b) => (b.date ? Date.parse(b.date) : 0) - (a.date ? Date.parse(a.date) : 0));
+  return out;
 }
 
-/** Latest full episodes (with an audio enclosure) from the same RSS and 15-min cache the cron revalidates. */
+async function readFeed(): Promise<NowPlaying[]> {
+  const xml = await (await fetch(SHOW_RSS, { cache: "no-store", signal: AbortSignal.timeout(10000) })).text();
+  return parseFullEpisodes(xml);
+}
+
+/** Newest full episode from the public iHeart/Omny RSS, picked by pubDate. The enclosure URL is kept intact (Podtrac prefix) so plays count. */
+export async function getNowPlaying(): Promise<NowPlaying> {
+  try {
+    return (await readFeed())[0] ?? { ...FALLBACK };
+  } catch {
+    return { ...FALLBACK };
+  }
+}
+
+/** Latest full episodes (with an audio enclosure) from the same RSS, newest first. */
 export async function getEpisodes(limit = 10): Promise<NowPlaying[]> {
   try {
-    const xml = await (await fetch(SHOW_RSS, { next: { revalidate: 900 }, signal: AbortSignal.timeout(10000) })).text();
-    const out: NowPlaying[] = [];
-    for (const item of xml.split("<item>").slice(1)) {
-      const type = item.match(/<itunes:episodeType>([\s\S]*?)<\/itunes:episodeType>/)?.[1]?.trim();
-      if (type && type !== "full") continue;
-      const audio = item.match(/<enclosure[^>]*url="([^"]+)"/)?.[1];
-      const title = item.match(/<title>([\s\S]*?)<\/title>/)?.[1];
-      if (!audio || !title) continue;
-      const duration = item.match(/<itunes:duration>(\d+)<\/itunes:duration>/)?.[1];
-      const pub = item.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1];
-      const d = pub ? new Date(decode(pub)) : null;
-      out.push({
-        title: cleanTitle(decode(title)),
-        audio: decode(audio),
-        duration: duration ? Number(duration) : null,
-        date: d && !Number.isNaN(d.getTime()) ? d.toISOString() : null,
-      });
-      if (out.length >= limit) break;
-    }
-    return out;
+    return (await readFeed()).slice(0, limit);
   } catch {
     return [];
   }
