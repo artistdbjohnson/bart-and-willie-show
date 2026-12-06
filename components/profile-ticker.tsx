@@ -180,7 +180,7 @@ function PostView({
       role="dialog"
       aria-modal="true"
       aria-label={post.caption?.slice(0, 80) || thePost}
-      className="watch-layer is-open fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-8"
+      className="watch-layer ig-lightbox is-open fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-8"
     >
       <button type="button" className="watch-backdrop absolute inset-0" aria-label={close} onClick={onClose} />
       <div className="watch-panel relative z-[1] flex max-h-full w-full max-w-3xl flex-col">

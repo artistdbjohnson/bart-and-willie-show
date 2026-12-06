@@ -762,6 +762,16 @@ html.reduce-motion .episode-sheet .sheet-extra {
   border-radius: 999px;
 }
 
+.ig-area[data-mode="lightbox"] .ig-dots {
+  top: 0.4rem;
+  bottom: auto;
+}
+
+.ig-lightbox .watch-backdrop {
+  background: color-mix(in srgb, var(--ink) 97%, transparent);
+  backdrop-filter: blur(12px);
+}
+
 .ig-dot {
   position: relative;
   width: 1.5rem;
