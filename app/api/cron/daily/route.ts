@@ -1,5 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getInstagram } from "@/lib/instagram";
+import { refreshIfDue } from "@/lib/instagram-live";
 import { fullEpisodes, getChannel } from "@/lib/youtube";
 import { RSS_FEED, cleanTitle, fullEpisodes as fullFrom, isShort, loadEpisodes, parseFeed } from "@/lib/youtube-load";
 
@@ -43,22 +44,27 @@ export async function GET(request: Request) {
     }
   }
 
+  // Official Instagram token: refresh it before the 60 days run out. No-op until IG_ACCESS_TOKEN is set.
+  const instagramToken = await refreshIfDue();
+
   let updated: "youtube" | "instagram" | "none" = "none";
-  let instagram: { ok: boolean; posts: number } | null = null;
+  let instagram: { ok: boolean; posts: number; source?: string } | null = null;
   if (newest && (newest.id !== cached?.id || cleanTitle(newest.title) !== (cached?.title ?? ""))) {
     revalidateTag("youtube-channel", "max");
     updated = "youtube";
   } else {
     const feed = await getInstagram();
-    instagram = { ok: feed.ok, posts: feed.posts.length };
+    instagram = { ok: feed.ok, posts: feed.posts.length, source: feed.ok ? feed.source : undefined };
     if (feed.ok) {
       revalidateTag("instagram", "max");
       updated = "instagram";
     }
   }
+  // The Instagram row also changes when the manifest is refreshed, so always refresh its cache.
+  revalidateTag("instagram", "max");
   revalidatePath("/");
 
-  const result = { ok: true, at: new Date().toISOString(), updated, cachedLead: cached?.id ?? null, newest, via, rssError, instagram };
+  const result = { ok: true, at: new Date().toISOString(), updated, cachedLead: cached?.id ?? null, newest, via, rssError, instagram, instagramToken };
   console.log("[cron/daily]", JSON.stringify(result));
   return Response.json(result);
 }

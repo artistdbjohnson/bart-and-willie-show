@@ -32,3 +32,9 @@ npm run leads -- list --csv
 npm run leads -- delete roster <id-or-email>
 npm run leads -- delete order <id-or-email>
 ```
+
+## Instagram rail
+
+Source order: official Instagram API (when `IG_ACCESS_TOKEN` is set) > cached posts in the public Blob store
+`bart-and-willie-media` (refreshed with `npm run ig:refresh`) > old public-profile read.
+Daily refresh steps: `scripts/IG-REFRESH.md`. Switching to the official feed at handover: `docs/INSTAGRAM-HANDOVER.md`.

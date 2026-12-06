@@ -1,36 +1,18 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { instagramCdn } from "@/lib/instagram-cdn";
+import { feedFromManifest, manifestAge, MANIFEST_MAX_AGE_MS, readManifest } from "@/lib/instagram-manifest";
+import { loadLive } from "@/lib/instagram-live";
+import { INSTAGRAM_URL, type InstagramFeed, type InstagramPost } from "@/lib/instagram-shared";
 
 const execFileAsync = promisify(execFile);
 
-export type InstagramPost = {
-  id: string;
-  shortcode: string;
-  caption: string;
-  imageUrl: string;
-  width: number | null;
-  height: number | null;
-  videoUrl: string | null;
-  permalink: string;
-  kind: "clip" | "post";
-};
-
-export type InstagramFeed =
-  | {
-      ok: true;
-      username: string;
-      fullName: string;
-      biography: string;
-      reportedCount: number | null;
-      posts: InstagramPost[];
-    }
-  | { ok: false; posts: [] };
+export { INSTAGRAM_URL, instagramCdn };
+export type { InstagramFeed, InstagramPost };
 
 const PROFILE = "https://www.instagram.com/bartandwillieshow/";
 const PROFILE_API =
   "https://www.instagram.com/api/v1/users/web_profile_info/?username=bartandwillieshow";
-
-export const INSTAGRAM_URL = PROFILE;
 
 const IG_HEADERS = {
   Accept: "application/json",
@@ -62,13 +44,6 @@ function largestImage(node: IgNode) {
     width: best?.config_width || node.dimensions?.width || null,
     height: best?.config_height || node.dimensions?.height || null,
   };
-}
-
-export function instagramCdn(url: URL) {
-  return (
-    url.protocol === "https:" &&
-    (url.hostname.endsWith(".cdninstagram.com") || url.hostname.endsWith(".fbcdn.net"))
-  );
 }
 
 function playableVideo(value: string | undefined) {
@@ -125,12 +100,31 @@ async function readProfile(): Promise<string | null> {
 
 let memory: { at: number; feed: InstagramFeed } | null = null;
 
+/**
+ * Order: 1) official API when IG_ACCESS_TOKEN is set and works,
+ * 2) the Apify manifest in the public media store (fresh = under 7 days old),
+ * 3) the old public-profile read, 4) a stale manifest, better than an empty rail.
+ */
 export async function getInstagram(): Promise<InstagramFeed> {
   const now = Date.now();
   if (memory && now - memory.at < (memory.feed.ok ? 90_000 : 4_000)) return memory.feed;
-  const feed = await loadInstagram();
+  const feed = await resolveFeed();
   memory = { at: now, feed };
   return feed;
+}
+
+async function resolveFeed(): Promise<InstagramFeed> {
+  const live = await loadLive();
+  if (live) return live;
+
+  const manifest = await readManifest();
+  const fromManifest = manifest ? feedFromManifest(manifest) : null;
+  if (manifest && fromManifest && manifestAge(manifest) <= MANIFEST_MAX_AGE_MS) return fromManifest;
+
+  const profile = await loadInstagram();
+  if (profile.ok) return profile;
+
+  return fromManifest ?? profile;
 }
 
 async function loadInstagram(): Promise<InstagramFeed> {
@@ -180,6 +174,7 @@ async function loadInstagram(): Promise<InstagramFeed> {
 
     return {
       ok: true,
+      source: "profile",
       username: "bartandwillieshow",
       fullName: user?.full_name || "The Bart and Willie Show",
       biography: user?.biography || "",

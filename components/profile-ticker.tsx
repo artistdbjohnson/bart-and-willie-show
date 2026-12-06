@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Marquee } from "@/components/marquee";
 import { Button } from "@/components/ui/button";
-import type { InstagramPost } from "@/lib/instagram";
+import { instagramImage, instagramSrcSet, type InstagramPost } from "@/lib/instagram-shared";
 
 export function ProfileTicker({
   posts,
@@ -92,10 +92,13 @@ function Thumbnail({
       onClick={onOpen}
     >
       <span className={fill ? "profile-photo flex min-h-0 flex-1 items-center justify-center" : "flex w-full items-center justify-center"}>
-        {/* Instagram CDN links expire, so the image is loaded through this site. */}
+        {/* Our own resized copies load directly. Expiring Instagram CDN links go through /api/ig-image. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/api/ig-image?src=${encodeURIComponent(post.imageUrl)}`}
+          src={instagramImage(post, 640)}
+          srcSet={instagramSrcSet(post)}
+          sizes="(min-width: 768px) 360px, 80vw"
+          decoding="async"
           alt=""
           width={post.width ?? undefined}
           height={post.height ?? undefined}
@@ -215,7 +218,7 @@ function PostView({
           <video
             ref={video}
             src={`/api/ig-media?src=${encodeURIComponent(post.videoUrl ?? "")}`}
-            poster={`/api/ig-image?src=${encodeURIComponent(post.imageUrl)}`}
+            poster={instagramImage(post, 1080)}
             className="max-h-[70svh] max-w-full object-contain"
             autoPlay
             muted
@@ -228,7 +231,9 @@ function PostView({
           <div className="flex max-h-full max-w-3xl flex-col items-center gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`/api/ig-image?src=${encodeURIComponent(post.imageUrl)}`}
+              src={instagramImage(post, 1080)}
+              srcSet={instagramSrcSet(post)}
+              sizes="(min-width: 768px) 768px, 100vw"
               alt={post.caption ? post.caption.slice(0, 140) : ""}
               className="max-h-[62svh] w-auto max-w-full object-contain"
             />

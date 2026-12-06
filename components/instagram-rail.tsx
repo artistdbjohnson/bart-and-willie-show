@@ -2,7 +2,7 @@ import { ProfileTicker } from "@/components/profile-ticker";
 import { SectionHeading } from "@/components/section-heading";
 import { Button } from "@/components/ui/button";
 import { copy } from "@/lib/copy";
-import { INSTAGRAM_URL, type InstagramFeed } from "@/lib/instagram";
+import { INSTAGRAM_URL, type InstagramFeed } from "@/lib/instagram-shared";
 import type { Locale } from "@/lib/paths";
 
 export function InstagramRail({

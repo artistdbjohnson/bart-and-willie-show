@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "check:youtube": "node --experimental-strip-types --no-warnings scripts/check-youtube-fallback.mts",
-    "leads": "node --experimental-strip-types --no-warnings scripts/leads.mts"
+    "leads": "node --experimental-strip-types --no-warnings scripts/leads.mts",
+    "ig:refresh": "node --experimental-strip-types --no-warnings scripts/ig-refresh.mts"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.7",
