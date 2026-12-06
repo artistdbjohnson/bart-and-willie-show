@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Lockup } from "@/components/lockup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -143,15 +142,34 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
     <section id="roster" className="section-snap scroll-mt-[var(--nav-clear)] border-t border-chalk/15">
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-5 pt-3 pb-16 sm:px-8 md:pb-24 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-16">
         <div className="newsletter-art @container relative flex w-full max-w-[26rem] min-w-0 aspect-[4/5] items-end overflow-hidden">
-          <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: "url(/hero/field.jpg)" }} aria-hidden="true" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/hero/bart-card.webp" alt="" aria-hidden="true" loading="lazy" className="signup-host pointer-events-none absolute bottom-[34%] left-[6%] h-[60%] w-auto" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/hero/willie-card.webp" alt="" aria-hidden="true" loading="lazy" className="signup-host pointer-events-none absolute right-[4%] bottom-[34%] h-[62%] w-auto" />
-          <div className="absolute inset-0 bg-gradient-to-t from-field via-field/40 to-transparent" aria-hidden="true" />
-          <div className="relative z-[1] w-full max-w-full overflow-hidden p-6 pb-8 sm:p-8">
-            <Lockup size="footer" />
-          </div>
+          <picture>
+            <source
+              type="image/avif"
+              srcSet="/hero/roster-card-720.avif 720w, /hero/roster-card-1080.avif 1080w"
+              sizes="(min-width: 1024px) 26rem, calc(100vw - 2.5rem)"
+            />
+            <source
+              type="image/webp"
+              srcSet="/hero/roster-card-720.webp 720w, /hero/roster-card-1080.webp 1080w"
+              sizes="(min-width: 1024px) 26rem, calc(100vw - 2.5rem)"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/hero/roster-card-1080.jpg"
+              srcSet="/hero/roster-card-720.jpg 720w, /hero/roster-card-1080.jpg 1080w"
+              sizes="(min-width: 1024px) 26rem, calc(100vw - 2.5rem)"
+              width={1080}
+              height={1350}
+              alt="Bart Scott and Willie Colon in white Jets helmets on a play-diagram field, under The Bart & Willie Show title."
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover object-center"
+            />
+          </picture>
+          {/* Live Yellowtail Playmaker, left-aligned with the baked top title bar, just below the yellow block. The baked title stays in the art so we don't double the lockup. */}
+          <p className="pointer-events-none absolute left-[24.9%] top-[64%] z-[1] ml-[0.12em] mt-[0.32em] font-script text-[clamp(1.75rem,8.4cqi,2.45rem)] leading-none text-chalk [filter:drop-shadow(0_1px_1px_rgb(0_0_0_/_0.4))]">
+            Playmaker
+          </p>
           <span className="absolute inset-x-0 bottom-0 h-1 bg-signal" aria-hidden="true" />
         </div>
         <div className="min-w-0">
