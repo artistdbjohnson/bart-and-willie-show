@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { addShopOrder, cleanShopOrder } from "@/lib/shop-orders";
 
+export const runtime = "nodejs";
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -13,14 +15,19 @@ export async function POST(request: Request) {
   }
   const cleaned = cleanShopOrder(body as Parameters<typeof cleanShopOrder>[0]);
   if ("honeypot" in cleaned) {
-    return NextResponse.json({ persisted: false });
+    // Silent success for bots. Nothing is stored.
+    return NextResponse.json({ persisted: true });
   }
   if ("error" in cleaned) {
-    return NextResponse.json({ error: cleaned.error }, { status: 400 });
+    return NextResponse.json({ error: cleaned.error, persisted: false }, { status: 400 });
   }
-  const result = await addShopOrder(cleaned.entry);
-  return NextResponse.json({
-    persisted: result.persisted,
-    entry: result.persisted ? undefined : cleaned.entry,
-  });
+  try {
+    const result = await addShopOrder(cleaned.entry);
+    if (!result.persisted) {
+      return NextResponse.json({ error: "persist", persisted: false }, { status: 500 });
+    }
+    return NextResponse.json({ persisted: true });
+  } catch {
+    return NextResponse.json({ error: "persist", persisted: false }, { status: 500 });
+  }
 }

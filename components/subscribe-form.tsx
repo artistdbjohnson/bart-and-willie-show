@@ -7,33 +7,10 @@ import { Label } from "@/components/ui/label";
 import { copy } from "@/lib/copy";
 import type { Locale } from "@/lib/paths";
 
-type Row = { name: string; email: string; locale: Locale; createdAt: string };
-
-const LOCAL_KEY = "baw-subscribers";
-
 function titleLines(title: string) {
   const breakAt = title.indexOf(". ");
   if (breakAt === -1) return [title];
   return [title.slice(0, breakAt + 1), title.slice(breakAt + 2)];
-}
-
-function readLocal(): Row[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(parsed) ? (parsed as Row[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocal(rows: Row[]) {
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(rows));
-}
-
-function csvEscape(value: string) {
-  if (/[",\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
-  return value;
 }
 
 export function SubscribeForm({ locale }: { locale: Locale }) {
@@ -43,7 +20,6 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const [message, setMessage] = useState("");
   const [fieldError, setFieldError] = useState<"name" | "email" | null>(null);
-  const [operator, setOperator] = useState(false);
   const [jersey, setJersey] = useState("##");
   useEffect(() => {
     const key = "bw-jersey";
@@ -54,10 +30,6 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
       sessionStorage.setItem(key, n);
     }
     setJersey(n);
-  }, []);
-
-  useEffect(() => {
-    setOperator(new URLSearchParams(window.location.search).get("operator") === "1");
   }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -81,19 +53,13 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
       });
       const payload = (await response.json()) as {
         persisted?: boolean;
-        duplicate?: boolean;
         error?: string;
-        entry?: Row;
       };
-      if (!response.ok || payload.error) {
+      if (!response.ok || payload.error || payload.persisted !== true) {
         setStatus("error");
         setFieldError(payload.error === "name" || payload.error === "email" ? payload.error : null);
         setMessage(t.failed);
         return;
-      }
-      if (payload.entry && payload.persisted === false) {
-        const local = readLocal().filter((row) => row.email !== payload.entry?.email);
-        writeLocal([...local, payload.entry]);
       }
       setStatus("done");
       setMessage(t.saved);
@@ -103,39 +69,6 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
       setStatus("error");
       setMessage(t.failed);
     }
-  }
-
-  async function exportCsv() {
-    const local = readLocal();
-    let server: Row[] = [];
-    try {
-      const response = await fetch("/api/subscribers", { cache: "no-store" });
-      if (response.ok) {
-        const payload = (await response.json()) as { subscribers?: Row[] };
-        server = payload.subscribers ?? [];
-      }
-    } catch {
-      server = [];
-    }
-    const merged = new Map<string, Row>();
-    for (const row of [...server, ...local]) merged.set(row.email, row);
-    const rows = [...merged.values()];
-    if (rows.length === 0) return;
-    const lines = [
-      "name,email,locale,createdAt",
-      ...rows.map((row) =>
-        [row.name, row.email, row.locale, row.createdAt].map(csvEscape).join(","),
-      ),
-    ];
-    const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "bart-willie-subscribers.csv";
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -240,11 +173,6 @@ export function SubscribeForm({ locale }: { locale: Locale }) {
               <Button type="submit" disabled={status === "sending" || !email.trim()} aria-busy={status === "sending"} className="disabled:opacity-50">
                 {status === "sending" ? "…" : t.submit}
               </Button>
-              {operator ? (
-                <Button type="button" variant="outline" onClick={exportCsv}>
-                  {t.export}
-                </Button>
-              ) : null}
             </div>
             <p
               role={status === "error" ? "alert" : "status"}

@@ -6,11 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check:youtube": "node --experimental-strip-types --no-warnings scripts/check-youtube-fallback.mts"
+    "check:youtube": "node --experimental-strip-types --no-warnings scripts/check-youtube-fallback.mts",
+    "leads": "node --experimental-strip-types --no-warnings scripts/leads.mts"
   },
   "dependencies": {
     "@radix-ui/react-label": "^2.1.7",
     "@radix-ui/react-slot": "^1.2.3",
+    "@vercel/blob": "^2.9.0",
     "animejs": "^4.5.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

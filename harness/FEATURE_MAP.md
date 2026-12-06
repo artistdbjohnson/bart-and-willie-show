@@ -4,7 +4,7 @@ Load this first, then only the files the task needs. Harness files live in `harn
 
 - **Live:** https://bart-and-willie-show.vercel.app · **Repo:** artistdbjohnson/bart-and-willie-show · **Vercel:** `bart-and-willie-show` · **Owner:** Bart & Willie
 - **Stack:** Next.js 16 App Router, React 19, Tailwind, motion + animejs. EN default, PT under `/pt`.
-- **Commands:** `npm install` · `npm run dev` · `npm run build` · `npm run check:youtube`
+- **Commands:** `npm install` · `npm run dev` · `npm run build` · `npm run check:youtube` · `npm run leads -- list`
 - **Check:** `node harness/harness-check.mjs https://bart-and-willie-show.vercel.app $(grep -v '^#' harness/check-paths.txt)`
 - **Automations:** Vercel cron `/api/cron/daily` 10:00 UTC; GitHub workflows `refresh-show.yml` (every 15 min revalidate) and `episode-day-refresh.yml` (Mon/Fri).
 
@@ -14,9 +14,10 @@ Load this first, then only the files the task needs. Harness files live in `harn
 | `/` , `/pt` | Home | `app/page.tsx`, `components/home-page.tsx` |
 | `/shop`, `/pt/shop` | Merch shop | `app/shop/page.tsx`, `components/shop-page.tsx` |
 | `/api/episodes`, `/api/now-playing`, `/api/revalidate-show`, `/api/cron/daily` | Show data / refresh | `app/api/*`, `lib/youtube*.ts`, `lib/now-playing.ts` |
-| `/api/subscribe`, `/api/subscribers` | Roster signup | `lib/subscribers.ts`, `components/subscribe-form.tsx` |
+| `/api/subscribe` | Roster signup (saved in private Vercel Blob) | `lib/subscribers.ts`, `lib/leads-blob.ts`, `components/subscribe-form.tsx` |
+| `/api/shop-order` | Shop order requests (same private Blob store) | `lib/shop-orders.ts`, `lib/leads-blob.ts` |
+| `/api/admin/leads`, `/api/subscribers` | Read/delete leads; requires `LEADS_ADMIN_SECRET` | `app/api/admin/leads/route.ts`, `scripts/leads.mts` |
 | `/api/ig-image`, `/api/ig-media` | Instagram proxy | `lib/instagram.ts` |
-| `/api/shop-order` | Shop orders | `lib/shop-orders.ts` |
 
 ## Sections / components (home order)
 | Section | File | Notes |

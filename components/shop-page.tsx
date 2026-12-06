@@ -36,7 +36,7 @@ export function ShopPage({ locale }: { locale: Locale }) {
         body: JSON.stringify({ name, email, piece, size, note, locale, company }),
       });
       const payload = (await response.json()) as { persisted?: boolean; error?: string };
-      if (!response.ok || payload.error) {
+      if (!response.ok || payload.error || payload.persisted !== true) {
         setStatus("error");
         setMessage(t.failed);
         return;

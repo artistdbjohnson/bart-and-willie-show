@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { addSubscriber, cleanSignup } from "@/lib/subscribers";
 
+export const runtime = "nodejs";
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -13,15 +15,19 @@ export async function POST(request: Request) {
   }
   const cleaned = cleanSignup(body as Parameters<typeof cleanSignup>[0]);
   if ("honeypot" in cleaned) {
-    return NextResponse.json({ persisted: false, duplicate: false });
+    // Silent success for bots. Nothing is stored.
+    return NextResponse.json({ persisted: true, duplicate: false });
   }
   if ("error" in cleaned) {
-    return NextResponse.json({ error: cleaned.error }, { status: 400 });
+    return NextResponse.json({ error: cleaned.error, persisted: false }, { status: 400 });
   }
-  const result = await addSubscriber(cleaned.entry);
-  return NextResponse.json({
-    persisted: result.persisted,
-    duplicate: result.duplicate,
-    entry: result.persisted ? undefined : cleaned.entry,
-  });
+  try {
+    const result = await addSubscriber(cleaned.entry);
+    if (!result.persisted) {
+      return NextResponse.json({ error: "persist", persisted: false }, { status: 500 });
+    }
+    return NextResponse.json({ persisted: true, duplicate: result.duplicate });
+  } catch {
+    return NextResponse.json({ error: "persist", persisted: false }, { status: 500 });
+  }
 }

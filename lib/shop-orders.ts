@@ -1,43 +1,17 @@
-import { promises as fs } from "fs";
-import path from "path";
+import { addShopOrder as persistShopOrder, type ShopOrder } from "@/lib/leads-blob";
+
+export type { ShopOrder };
+export type ShopSize = ShopOrder["size"];
+export type ShopPiece = ShopOrder["piece"];
 
 const SIZES = ["S", "M", "L", "XL", "XXL"] as const;
 const PIECES = ["tee", "hoodie"] as const;
-
-export type ShopSize = (typeof SIZES)[number];
-export type ShopPiece = (typeof PIECES)[number];
-
-export type ShopOrder = {
-  name: string;
-  email: string;
-  piece: ShopPiece;
-  size: ShopSize;
-  note: string;
-  locale: "en" | "pt";
-  createdAt: string;
-};
-
-const filePath = path.join(process.cwd(), "data", "shop-orders.json");
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function addShopOrder(
-  entry: ShopOrder,
-): Promise<{ persisted: boolean }> {
-  let orders: ShopOrder[] = [];
-  try {
-    const raw = await fs.readFile(filePath, "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    orders = Array.isArray(parsed) ? (parsed as ShopOrder[]) : [];
-  } catch {
-    orders = [];
-  }
-  try {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, `${JSON.stringify([...orders, entry], null, 2)}\n`);
-    return { persisted: true };
-  } catch {
-    return { persisted: false };
-  }
+  entry: Omit<ShopOrder, "id">,
+) {
+  return persistShopOrder(entry);
 }
 
 export function cleanShopOrder(input: {
@@ -66,7 +40,6 @@ export function cleanShopOrder(input: {
   if (!EMAIL.test(email) || email.length > 160) return { error: "email" as const };
   if (!PIECES.includes(input.piece as ShopPiece)) return { error: "piece" as const };
   if (!SIZES.includes(input.size as ShopSize)) return { error: "size" as const };
-  const locale = input.locale === "pt" ? "pt" : "en";
   return {
     entry: {
       name,
@@ -74,8 +47,7 @@ export function cleanShopOrder(input: {
       piece: input.piece as ShopPiece,
       size: input.size as ShopSize,
       note,
-      locale,
       createdAt: new Date().toISOString(),
-    } satisfies ShopOrder,
+    } satisfies Omit<ShopOrder, "id">,
   };
 }
