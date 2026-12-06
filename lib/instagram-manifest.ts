@@ -58,7 +58,8 @@ function ownImage(value: unknown): value is string {
 
 export async function readManifest(): Promise<InstagramManifest | null> {
   try {
-    const response = await fetch(MANIFEST_URL, {
+    // ?s=2 gives the schema-2 manifest its own fetch-cache entry, so an older cached copy cannot hide the media.
+    const response = await fetch(`${MANIFEST_URL}?s=2`, {
       next: { revalidate: 3600, tags: ["instagram"] },
       signal: AbortSignal.timeout(8000),
     });
