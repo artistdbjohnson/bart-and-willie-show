@@ -622,34 +622,167 @@ html.reduce-motion .episode-sheet .sheet-extra {
   max-width: 100%;
 }
 
-/* Phone profile sheet only. Pin the picture under the controls.
-   The photo row shrinks so POST and the caption stay on the card. */
-@media (max-width: 639px) {
-  .profile-tile {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    height: 100%;
-    min-height: 0;
-  }
+/* Instagram media. Every slide is shown whole at its own aspect ratio, never cropped.
+   .ig-area is the room the card gives the picture. .ig-box is the largest box with the
+   tallest slide's ratio that fits it. Slides sit inside it with object-fit: contain. */
+.profile-tile {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
-  .profile-photo {
-    flex: 0 1 auto;
-    align-items: flex-start;
-    justify-content: center;
-    min-height: 0;
-    max-height: 100%;
-    overflow: hidden;
-  }
+.ig-area {
+  width: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
 
-  .profile-photo img {
-    max-width: 100%;
-    max-height: 100%;
-    width: auto;
-    height: auto;
-    object-fit: contain;
-    object-position: center top;
-  }
+/* Rail: the card grows with its content, so the picture is limited by the screen height. */
+.ig-area .ig-box {
+  width: min(100cqw, calc(70svh * var(--r, 0.8)));
+}
+
+/* Lightbox: a fixed stage. The picture is the largest box that fits it. */
+.ig-area[data-mode="lightbox"] {
+  container-type: size;
+  height: min(66svh, 52rem);
+}
+
+.ig-area[data-mode="lightbox"] .ig-box {
+  width: min(100cqw, calc(100cqh * var(--r, 0.8)));
+}
+
+.ig-box {
+  position: relative;
+  margin-inline: auto;
+  aspect-ratio: var(--r, 0.8);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.ig-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.ig-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ig-slide {
+  position: relative;
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.ig-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ig-open:focus-visible {
+  outline: 2px solid var(--chalk);
+  outline-offset: -4px;
+}
+
+.ig-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+}
+
+.ig-play {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--chalk);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chalk) 45%, transparent);
+  pointer-events: none;
+}
+
+.ig-arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: -1.125rem;
+  color: var(--chalk);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chalk) 45%, transparent);
+  cursor: pointer;
+}
+
+.ig-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ig-arrow-prev {
+  left: 0.5rem;
+}
+
+.ig-arrow-next {
+  right: 0.5rem;
+}
+
+.ig-arrow:focus-visible,
+.ig-dot:focus-visible {
+  outline: 2px solid var(--chalk);
+  outline-offset: 2px;
+}
+
+.ig-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 0.4rem;
+  display: flex;
+  transform: translateX(-50%);
+  padding: 0 0.25rem;
+  background: color-mix(in srgb, var(--ink) 60%, transparent);
+  border-radius: 999px;
+}
+
+.ig-dot {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  cursor: pointer;
+}
+
+.ig-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--chalk) 55%, transparent);
+}
+
+.ig-dot[data-on="true"]::after {
+  background: var(--signal, #f5da00);
+  transform: scale(1.3);
 }
 
 .newsletter-art {

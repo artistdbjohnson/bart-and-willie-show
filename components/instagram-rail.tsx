@@ -45,9 +45,6 @@ export function InstagramRail({
           </div>
         ) : (
           <>
-            <p className={nested ? "mb-2 shrink-0 font-ui text-[0.68rem] uppercase tracking-[0.16em] text-quiet sm:mb-3" : "mb-6 font-ui text-[0.68rem] uppercase tracking-[0.16em] text-quiet"}>
-              {t.instagram.count(feed.posts.length, feed.reportedCount)}
-            </p>
             <ProfileTicker
               fill={nested}
               posts={feed.posts}
@@ -57,11 +54,13 @@ export function InstagramRail({
               play={t.instagram.play}
               region={t.instagram.region}
               close={t.nav.close}
-              mute={t.hero.mute}
-              unmute={t.hero.unmute}
               thePost={t.instagram.thePost}
               postLabel={t.instagram.post}
               clipLabel={t.instagram.clip}
+              slidePrev={t.instagram.slidePrev}
+              slideNext={t.instagram.slideNext}
+              slide={t.instagram.slide}
+              playVideo={t.instagram.playVideo}
             />
             <div className={nested && !flow ? "mt-8 hidden sm:block" : "mt-8"}>
               <Button asChild variant="outline">

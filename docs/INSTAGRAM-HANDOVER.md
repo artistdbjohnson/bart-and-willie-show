@@ -64,12 +64,15 @@ Or with the CLI: `vercel env add IG_ACCESS_TOKEN production`, paste, then `verce
 
 ## What the code does (so nobody has to guess)
 
-- **Call:** `GET https://graph.instagram.com/v27.0/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp&limit=12`
+- **Call:** `GET https://graph.instagram.com/v27.0/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{id,media_type,media_url,thumbnail_url}&limit=12`
   with the token. `me` is the account the token belongs to. Cached for one hour.
   Reference: https://developers.facebook.com/docs/instagram-api/reference/ig-media
   The API version is set in code to the one shown in Meta's current docs. `IG_GRAPH_VERSION` overrides it.
-- **Videos:** the API's `media_url` can be missing on reels with licensed music. The code then shows the
-  `thumbnail_url` and links to the post.
+- **Videos and carousels:** a video's `media_url` plays on the site (muted in the rail, with sound and controls
+  in the lightbox). Every slide of a carousel (`CAROUSEL_ALBUM` `children`, images and videos mixed) is shown, with
+  arrows, dots and swipe. These links expire, so on this path they are loaded through the site's own `/api/ig-image` and
+  `/api/ig-media` routes. The API's `media_url` can be missing on reels with licensed music. The code then shows the
+  `thumbnail_url` and links to the post. Unlike the cached copy, the live path does not know each picture's size until it loads.
 - **Priority:** live API (if `IG_ACCESS_TOKEN` is set and works) > cached Apify manifest > old fallback.
   A bad or expired token falls through silently to the cached posts. Nothing breaks.
 - **Keeping the token alive:** the daily cron calls

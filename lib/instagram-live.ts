@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { get, put } from "@vercel/blob";
 import { instagramCdn } from "@/lib/instagram-cdn";
-import type { InstagramFeed, InstagramPost } from "@/lib/instagram-shared";
+import type { InstagramFeed, InstagramMedia, InstagramPost } from "@/lib/instagram-shared";
 
 /**
  * Official path: Instagram API with Instagram Login (graph.instagram.com).
@@ -17,7 +17,8 @@ import type { InstagramFeed, InstagramPost } from "@/lib/instagram-shared";
 const GRAPH = process.env.IG_GRAPH_BASE || "https://graph.instagram.com"; // override only for tests
 const VERSION = process.env.IG_GRAPH_VERSION || "v27.0";
 const TOKEN_PATH = "system/instagram-token.json";
-const FIELDS = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
+const FIELDS =
+  "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{id,media_type,media_url,thumbnail_url}";
 const LIMIT = 12;
 const REFRESH_WHEN_LEFT_MS = 20 * 24 * 60 * 60 * 1000;
 const RETRY_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -35,11 +36,12 @@ type TokenRecord = {
 type GraphMedia = {
   id: string;
   caption?: string;
-  media_type?: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM";
+  media_type?: "IMAGE" | "VIDEO" | "CAROUSEL_ALBUM" | string;
   media_url?: string;
   thumbnail_url?: string;
   permalink?: string;
   timestamp?: string;
+  children?: { data?: GraphMedia[] };
 };
 
 function seedOf(token: string) {
@@ -102,20 +104,40 @@ async function graphError(response: Response) {
   }
 }
 
+function cdnUrl(value: string | undefined) {
+  if (!value) return null;
+  try {
+    return instagramCdn(new URL(value)) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const viaImage = (url: string) => `/api/ig-image?src=${encodeURIComponent(url)}`;
+const viaVideo = (url: string) => `/api/ig-media?src=${encodeURIComponent(url)}`;
+
+/** One image or video from the API. Expiring CDN links go through our proxies. */
+function toMedia(item: GraphMedia): InstagramMedia | null {
+  if (item.media_type === "VIDEO") {
+    const video = cdnUrl(item.media_url);
+    const poster = cdnUrl(item.thumbnail_url);
+    // media_url can be missing on reels with licensed audio. Then only the poster can be shown.
+    if (!video && poster) return { type: "image", src: viaImage(poster) };
+    if (!video || !poster) return null;
+    return { type: "video", src: viaVideo(video), poster: viaImage(poster) };
+  }
+  const image = cdnUrl(item.media_url) ?? cdnUrl(item.thumbnail_url);
+  return image ? { type: "image", src: viaImage(image) } : null;
+}
+
 function toPost(item: GraphMedia): InstagramPost | null {
   if (!item.permalink?.startsWith("https://www.instagram.com/")) return null;
   const clip = item.media_type === "VIDEO";
   const image = clip ? item.thumbnail_url || "" : item.media_url || item.thumbnail_url || "";
   if (!image) return null;
   const shortcode = item.permalink.match(/\/(?:p|reel|reels|tv)\/([^/?#]+)/)?.[1] ?? item.id;
-  let videoUrl: string | null = null;
-  if (clip && item.media_url) {
-    try {
-      videoUrl = instagramCdn(new URL(item.media_url)) ? item.media_url : null;
-    } catch {
-      videoUrl = null;
-    }
-  }
+  const slides = item.media_type === "CAROUSEL_ALBUM" ? (item.children?.data ?? []) : [item];
+  const media = slides.map(toMedia).filter((entry): entry is InstagramMedia => entry !== null);
   return {
     id: shortcode,
     shortcode,
@@ -123,11 +145,12 @@ function toPost(item: GraphMedia): InstagramPost | null {
     imageUrl: image,
     width: null,
     height: null,
-    videoUrl,
+    videoUrl: clip ? cdnUrl(item.media_url) : null,
     permalink: item.permalink,
     kind: clip ? "clip" : "post",
     timestamp: item.timestamp ?? null,
     images: null,
+    media: media.length > 0 ? media : undefined,
   };
 }
 

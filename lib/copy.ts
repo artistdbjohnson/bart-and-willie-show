@@ -74,6 +74,10 @@ export const copy = {
       pause: "Pause",
       play: "Play",
       thePost: "The post",
+      slidePrev: "Previous slide",
+      slideNext: "Next slide",
+      slide: "Slide {n} of {total}",
+      playVideo: "Play video",
       empty:
         "Instagram didn’t share the feed with this page just now. The posts are on the profile.",
       count: (shown: number, total: number | null) =>
@@ -244,6 +248,10 @@ export const copy = {
       pause: "Pausa",
       play: "Tocar",
       thePost: "A publicação",
+      slidePrev: "Imagem anterior",
+      slideNext: "Imagem seguinte",
+      slide: "Imagem {n} de {total}",
+      playVideo: "Ver vídeo",
       empty:
         "O Instagram não devolveu uma fonte pública para esta página. Nada aqui é uma publicação inventada.",
       count: (shown: number, total: number | null) =>

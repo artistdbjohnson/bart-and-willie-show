@@ -1,4 +1,4 @@
-import type { InstagramFeed, InstagramPost } from "@/lib/instagram-shared";
+import type { InstagramFeed, InstagramMedia, InstagramPost } from "@/lib/instagram-shared";
 
 /**
  * Cached copy of the show's recent posts, written by `npm run ig:refresh`.
@@ -20,10 +20,25 @@ type ManifestPost = {
   width: number | null;
   height: number | null;
   images: { w640: string; w1080: string };
+  /** Schema 2: every image and video in the post. Absent in older caches. */
+  media?: ManifestMedia[];
+};
+
+type ManifestMedia = {
+  type: "image" | "video";
+  src: string;
+  src640?: string | null;
+  poster?: string | null;
+  poster640?: string | null;
+  width?: number | null;
+  height?: number | null;
+  duration?: number | null;
 };
 
 export type InstagramManifest = {
   version: 1;
+  /** 2 = every post has media[]. Older caches have no media[] and still work. */
+  schema?: 1 | 2;
   username: string;
   fullName?: string;
   fetchedAt: string;
@@ -61,6 +76,25 @@ export function manifestAge(manifest: InstagramManifest, now = Date.now()) {
   return Number.isFinite(at) ? now - at : Infinity;
 }
 
+function mediaFrom(post: ManifestPost): InstagramMedia[] | undefined {
+  if (!Array.isArray(post.media) || post.media.length === 0) return undefined;
+  const out: InstagramMedia[] = [];
+  for (const item of post.media) {
+    if (!item || (item.type !== "image" && item.type !== "video") || !ownImage(item.src)) return undefined;
+    if (item.type === "video" && !ownImage(item.poster)) return undefined;
+    out.push({
+      type: item.type,
+      src: item.src,
+      src640: ownImage(item.src640) ? item.src640 : null,
+      poster: ownImage(item.poster) ? item.poster : null,
+      poster640: ownImage(item.poster640) ? item.poster640 : null,
+      width: typeof item.width === "number" ? item.width : null,
+      height: typeof item.height === "number" ? item.height : null,
+    });
+  }
+  return out;
+}
+
 export function feedFromManifest(manifest: InstagramManifest): InstagramFeed | null {
   const posts = manifest.posts
     .filter(
@@ -83,6 +117,7 @@ export function feedFromManifest(manifest: InstagramManifest): InstagramFeed | n
       kind: post.kind,
       timestamp: post.timestamp,
       images: post.images,
+      media: mediaFrom(post),
     }));
   if (posts.length === 0) return null;
   return {

@@ -38,12 +38,14 @@ The permalink on every post goes to `instagram.com`.
      "username": ["bartandwillieshow"],
      "resultsLimit": 12,
      "skipPinnedPosts": false,
-     "dataDetailLevel": "basicData"
+     "dataDetailLevel": "detailedData"
    }
    ```
 
-   Cost: pay per result, 12 posts at $0.0017 each on the free tier, about **$0.02 a run**
-   (about $0.60 a month). Cap it with `maxTotalChargeUsd: 0.10`.
+   `detailedData` is required: it is the level that returns every slide of a carousel (`childPosts`)
+   and the video links. `basicData` only returns the cover of a carousel.
+   Cost: pay per result, $0.0017 for the post plus $0.001 for its details on the free tier,
+   12 posts is about **$0.03 a run** (about $1 a month). Cap it with `maxTotalChargeUsd: 0.10`.
 
 2. **Export the dataset** to a JSON file (Apify MCP `get-dataset-items`, the console's JSON export, or
    `https://api.apify.com/v2/datasets/<id>/items?format=json` with your own token).
@@ -60,10 +62,22 @@ The permalink on every post goes to `instagram.com`.
    file given to `--token-env-file`. Use the **media** store's token only. The script never reads the
    project's own `.env.local`.
 
-   What it does: keeps the 12 newest posts, downloads each image (Instagram CDN hosts only), makes
-   640w and 1080w WebP copies, uploads them, writes the manifest, then deletes image copies for posts that
-   rolled out. Posts already in the manifest are reused, so a normal day only downloads new ones.
-   It stops without changing anything if the dataset has no usable posts.
+   Needs `ffmpeg` and `ffprobe` on the machine running it.
+
+   What it does: keeps the 12 newest posts. For every post it downloads each image and every video
+   (Instagram CDN hosts only), makes 640w and 1080w WebP copies of the images (and of each video's
+   poster frame), transcodes each video to a web MP4 (H.264 plus AAC, short side at most 720 px,
+   about 1.5 Mbps cap, faststart so it starts playing at once), uploads everything, writes the
+   manifest, then deletes images and videos for posts that rolled out. Videos are streamed through a
+   temp folder and deleted right after each upload. Posts already in the manifest are reused, so a
+   normal day only downloads and encodes new posts (a first run takes about 2 minutes, a normal day seconds).
+   It stops without changing anything if the dataset has no usable posts. A post that fails keeps its
+   previous version.
+
+   Files: `ig/<shortcode>-640.webp` and `-1080.webp` (cover), `ig/<shortcode>/<n>.mp4` (video slide n),
+   `ig/<shortcode>/<n>-640.webp` and `-1080.webp` (slide n, n above 0). `ig/manifest.json` has
+   `version: 1`, `schema: 2` and `media[]` per post (`type`, `src`, `poster`, `width`, `height`).
+   The old fields stay, so older code and the official-API path keep working.
 
    Flags: `--dry-run` (writes `./.ig-out/` and uploads nothing), `--force` (redo every image).
 

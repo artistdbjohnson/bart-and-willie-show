@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { MediaStage, type MediaLabels } from "@/components/instagram-media";
 import { Marquee } from "@/components/marquee";
 import { Button } from "@/components/ui/button";
-import { instagramImage, instagramSrcSet, type InstagramPost } from "@/lib/instagram-shared";
+import { postMedia, type InstagramPost } from "@/lib/instagram-shared";
 
 export function ProfileTicker({
   posts,
@@ -13,11 +15,13 @@ export function ProfileTicker({
   play,
   region,
   close,
-  mute,
-  unmute,
   thePost,
   postLabel,
   clipLabel,
+  slidePrev,
+  slideNext,
+  slide,
+  playVideo,
   fill = false,
 }: {
   posts: InstagramPost[];
@@ -27,124 +31,135 @@ export function ProfileTicker({
   play: string;
   region: string;
   close: string;
-  mute: string;
-  unmute: string;
   thePost: string;
   postLabel: string;
   clipLabel: string;
+  slidePrev: string;
+  slideNext: string;
+  slide: string;
+  playVideo: string;
   fill?: boolean;
 }) {
-  const [open, setOpen] = useState<InstagramPost | null>(null);
+  const [open, setOpen] = useState<{ post: InstagramPost; at: number } | null>(null);
+  const labels: MediaLabels = { prev: slidePrev, next: slideNext, slide, playVideo };
 
   return (
     <div className={fill ? "flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col" : undefined}>
       <Marquee label={region} previous={previous} next={next} pause={pause} play={play} fill={fill} pages>
         {posts.map((post) => (
-          <Thumbnail
+          <Tile
             key={post.id}
             post={post}
+            labels={labels}
             postLabel={postLabel}
             clipLabel={clipLabel}
-            fill={fill}
-            onOpen={() => setOpen(post)}
+            suspended={open !== null}
+            onOpen={(at) => setOpen({ post, at })}
           />
         ))}
       </Marquee>
-      {open ? (
+      {/* In a portal: the card behind has a backdrop filter, which would trap a fixed layer inside it. */}
+      {open
+        ? createPortal(
         <PostView
-          post={open}
+          post={open.post}
+          at={open.at}
+          labels={labels}
           close={close}
-          mute={mute}
-          unmute={unmute}
-          pause={pause}
-          play={play}
           thePost={thePost}
           onClose={() => setOpen(null)}
-        />
-      ) : null}
+        />,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
 
-function Thumbnail({
+function Tile({
   post,
+  labels,
   postLabel,
   clipLabel,
-  fill,
+  suspended,
   onOpen,
 }: {
   post: InstagramPost;
+  labels: MediaLabels;
   postLabel: string;
   clipLabel: string;
-  fill: boolean;
-  onOpen: () => void;
+  suspended: boolean;
+  onOpen: (at: number) => void;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [pageShown, setPageShown] = useState(true);
+  const media = postMedia(post);
+  const alt = post.caption ? post.caption.slice(0, 140) : "";
+
+  useEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.5 });
+    observer.observe(node);
+    const onVisibility = () => setPageShown(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   return (
-    <button
-      type="button"
+    <div
+      ref={root}
       role="listitem"
       data-post={post.id}
-      className={
-        fill
-          ? "profile-tile flex h-full min-h-0 w-full flex-col text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-chalk"
-          : "w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-chalk"
-      }
-      onClick={onOpen}
+      className="profile-tile flex w-full flex-col"
     >
-      <span className={fill ? "profile-photo flex min-h-0 flex-1 items-center justify-center" : "flex w-full items-center justify-center"}>
-        {/* Our own resized copies load directly. Expiring Instagram CDN links go through /api/ig-image. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={instagramImage(post, 640)}
-          srcSet={instagramSrcSet(post)}
-          sizes="(min-width: 768px) 360px, 80vw"
-          decoding="async"
-          alt=""
-          width={post.width ?? undefined}
-          height={post.height ?? undefined}
-          draggable={false}
-          className={
-            fill
-              ? "h-auto w-auto max-h-full max-w-full object-contain"
-              : "h-auto max-h-[min(40svh,22rem)] w-auto max-w-full object-contain"
-          }
-        />
-      </span>
-      <span className="mt-2 shrink-0 font-ui text-[0.66rem] uppercase tracking-[0.16em] text-quiet">
-        {post.kind === "clip" ? clipLabel : postLabel}
-      </span>
-      {post.caption ? (
-        <span className="mt-2 shrink-0 pr-14 font-serif text-base leading-snug break-words sm:pr-0">{post.caption}</span>
-      ) : null}
-    </button>
+      <MediaStage
+        media={media}
+        labels={labels}
+        mode="rail"
+        alt={alt}
+        playing={visible && pageShown && !suspended}
+        onOpen={onOpen}
+      />
+      <button
+        type="button"
+        className="mt-2 block shrink-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-chalk"
+        onClick={() => onOpen(0)}
+      >
+        <span className="block font-ui text-[0.66rem] uppercase tracking-[0.16em] text-quiet">
+          {post.kind === "clip" ? clipLabel : postLabel}
+        </span>
+        {post.caption ? (
+          <span className="mt-2 line-clamp-3 block pr-14 font-serif text-base leading-snug break-words sm:pr-0">
+            {post.caption}
+          </span>
+        ) : null}
+      </button>
+    </div>
   );
 }
 
 function PostView({
   post,
+  at,
+  labels,
   close,
-  mute,
-  unmute,
-  pause,
-  play,
   thePost,
   onClose,
 }: {
   post: InstagramPost;
+  at: number;
+  labels: MediaLabels;
   close: string;
-  mute: string;
-  unmute: string;
-  pause: string;
-  play: string;
   thePost: string;
   onClose: () => void;
 }) {
-  const video = useRef<HTMLVideoElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [muted, setMuted] = useState(true);
-  const [playing, setPlaying] = useState(Boolean(post.videoUrl));
-  const [failed, setFailed] = useState(false);
-  const showVideo = Boolean(post.videoUrl) && !failed;
+  const media = postMedia(post);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -160,12 +175,6 @@ function PostView({
     };
   }, [onClose]);
 
-  useEffect(() => {
-    const node = video.current;
-    if (!node) return;
-    node.muted = muted;
-  }, [muted]);
-
   return (
     <div
       role="dialog"
@@ -175,95 +184,30 @@ function PostView({
     >
       <button type="button" className="watch-backdrop absolute inset-0" aria-label={close} onClick={onClose} />
       <div className="watch-panel relative z-[1] flex max-h-full w-full max-w-3xl flex-col">
-      <div className="mb-3 flex items-center justify-end gap-2">
-        {showVideo ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={playing ? pause : play}
-              onClick={() => {
-                const node = video.current;
-                if (!node) return;
-                if (node.paused) {
-                  void node.play();
-                  setPlaying(true);
-                } else {
-                  node.pause();
-                  setPlaying(false);
-                }
-              }}
-            >
-              {playing ? <PauseIcon /> : <PlayIcon />}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={muted ? unmute : mute}
-              aria-pressed={!muted}
-              onClick={() => setMuted((value) => !value)}
-            >
-              {muted ? <MuteIcon /> : <SoundIcon />}
-            </Button>
-          </>
-        ) : null}
-        <Button ref={closeButton} type="button" variant="outline" size="icon" aria-label={close} onClick={onClose}>
-          <CloseIcon />
-        </Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto px-4 pb-8 sm:px-10">
-        {showVideo ? (
-          <video
-            ref={video}
-            src={`/api/ig-media?src=${encodeURIComponent(post.videoUrl ?? "")}`}
-            poster={instagramImage(post, 1080)}
-            className="max-h-[70svh] max-w-full object-contain"
-            autoPlay
-            muted
-            playsInline
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <div className="flex max-h-full max-w-3xl flex-col items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={instagramImage(post, 1080)}
-              srcSet={instagramSrcSet(post)}
-              sizes="(min-width: 768px) 768px, 100vw"
+        <div className="mb-3 flex items-center justify-end gap-2">
+          <Button ref={closeButton} type="button" variant="outline" size="icon" aria-label={close} onClick={onClose}>
+            <CloseIcon />
+          </Button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto px-1 pb-6 sm:px-6">
+          <div className="w-full">
+            <MediaStage
+              media={media}
+              labels={labels}
+              mode="lightbox"
               alt={post.caption ? post.caption.slice(0, 140) : ""}
-              className="max-h-[62svh] w-auto max-w-full object-contain"
+              startAt={at}
             />
-            <Button asChild variant="outline">
-              <a href={post.permalink}>{thePost}</a>
-            </Button>
           </div>
-        )}
-        {post.caption ? (
-          <p className="max-w-xl text-center font-serif text-base leading-snug break-words">{post.caption}</p>
-        ) : null}
-      </div>
+          {post.caption ? (
+            <p className="max-w-xl text-center font-serif text-base leading-snug break-words">{post.caption}</p>
+          ) : null}
+          <Button asChild variant="outline">
+            <a href={post.permalink}>{thePost}</a>
+          </Button>
+        </div>
       </div>
     </div>
-  );
-}
-
-function PauseIcon() {
-  return (
-    <svg viewBox="0 0 12 12" className="size-3 fill-current" aria-hidden="true">
-      <path d="M2 1h3v10H2zM7 1h3v10H7z" />
-    </svg>
-  );
-}
-
-function PlayIcon() {
-  return (
-    <svg viewBox="0 0 12 12" className="size-3 fill-current" aria-hidden="true">
-      <path d="M3 1.4v9.2l7.4-4.6z" />
-    </svg>
   );
 }
 
@@ -271,23 +215,6 @@ function CloseIcon() {
   return (
     <svg viewBox="0 0 12 12" className="size-3 stroke-current" aria-hidden="true">
       <path d="M2 2l8 8M10 2L2 10" fill="none" strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-function MuteIcon() {
-  return (
-    <svg viewBox="0 0 12 12" className="size-3.5 fill-current" aria-hidden="true">
-      <path d="M1.5 4.2h2.2L6.4 2v8L3.7 7.8H1.5zM8.2 4.4l2.3 2.3M10.5 4.4L8.2 6.7" fill="none" stroke="currentColor" strokeWidth="1.2" />
-    </svg>
-  );
-}
-
-function SoundIcon() {
-  return (
-    <svg viewBox="0 0 12 12" className="size-3.5 fill-current" aria-hidden="true">
-      <path d="M1.5 4.2h2.2L6.4 2v8L3.7 7.8H1.5z" />
-      <path d="M8 4.2a2.6 2.6 0 0 1 0 3.6M9.4 3a4.2 4.2 0 0 1 0 6" fill="none" stroke="currentColor" strokeWidth="1.1" />
     </svg>
   );
 }
